@@ -1,6 +1,9 @@
 """
 Simple in-memory cache with TTL support.
 
+Expiry uses a monotonic clock so system clock corrections cannot change TTLs.
+Entries are removed when read after expiry or when size() is called.
+
 This cache is intended for:
 - Prompt hash caching
 - Semantic inference caching
@@ -13,6 +16,7 @@ the rest of the application.
 from __future__ import annotations
 
 import time
+from threading import RLock
 from typing import Any
 
 
@@ -21,6 +25,7 @@ class MemoryCache:
 
     def __init__(self) -> None:
         self._cache: dict[str, tuple[Any, float]] = {}
+        self._lock = RLock()
 
     def set(
         self,
@@ -36,8 +41,8 @@ class MemoryCache:
             value: Cached value.
             ttl: Time-to-live in seconds.
         """
-        expiry = time.time() + ttl
-        self._cache[key] = (value, expiry)
+        with self._lock:
+            self._cache[key] = (value, time.monotonic() + ttl)
 
     def get(self, key: str) -> Any | None:
         """
@@ -46,30 +51,38 @@ class MemoryCache:
         Returns:
             Cached value or None if missing/expired.
         """
-        item = self._cache.get(key)
+        with self._lock:
+            item = self._cache.get(key)
 
-        if item is None:
-            return None
+            if item is None:
+                return None
 
-        value, expiry = item
+            value, expiry = item
 
-        if expiry < time.time():
-            del self._cache[key]
-            return None
+            if expiry <= time.monotonic():
+                del self._cache[key]
+                return None
 
-        return value
+            return value
 
     def delete(self, key: str) -> None:
         """Delete an item from the cache."""
-        self._cache.pop(key, None)
+        with self._lock:
+            self._cache.pop(key, None)
 
     def clear(self) -> None:
         """Clear all cache entries."""
-        self._cache.clear()
+        with self._lock:
+            self._cache.clear()
 
     def size(self) -> int:
         """Return the number of active cache entries."""
-        return len(self._cache)
+        with self._lock:
+            now = time.monotonic()
+            expired = [key for key, (_, expiry) in self._cache.items() if expiry <= now]
+            for key in expired:
+                del self._cache[key]
+            return len(self._cache)
 
 
 cache = MemoryCache()
