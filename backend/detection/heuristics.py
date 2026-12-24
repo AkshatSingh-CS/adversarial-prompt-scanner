@@ -80,7 +80,7 @@ class HeuristicDetector:
                         confidence=0.94,
                         severity="high",
                         detection_layer="heuristics",
-                        description=f"Decoded Base64 payload containing adversarial keyword: '{decoded[:40]}...'",
+                        description="Decoded Base64 payload containing an adversarial keyword.",
                     )
             except Exception:
                 continue
