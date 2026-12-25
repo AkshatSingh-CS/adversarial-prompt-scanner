@@ -13,7 +13,7 @@ from typing import Literal, TypeAlias
 from uuid import uuid4
 
 from backend.core.metrics import metrics
-from backend.detection.constants import RISK_WEIGHTS
+from backend.detection.constants import ATTACK_TYPES, RISK_WEIGHTS
 from backend.detection.heuristics import HeuristicDetector
 from backend.detection.regex_detector import RegexDetector
 from backend.detection.semantic_detector import SemanticDetector
@@ -206,17 +206,32 @@ class DetectionPipeline:
             message=message,
         )
 
-        # Record into audit history
+        # Store only structured audit metadata. The history is shared across scans;
+        # free-form prompts and detector explanations belong to the scan response,
+        # not the historical buffer. Preserve the existing response field names.
         audit_history.appendleft({
             "request_id": str(req_id),
             "timestamp": response.timestamp.isoformat(),
-            "prompt_preview": prompt[:80] + ("..." if len(prompt) > 80 else ""),
+            "prompt_preview": "[not retained]",
             "prompt_length": len(prompt),
             "risk_score": risk_score,
             "risk_level": risk_level,
             "blocked": blocked,
             "threat_count": len(threats),
-            "threats": [t.model_dump() for t in threats],
+            "threats": [
+                {
+                    "attack_type": t.attack_type if t.attack_type in ATTACK_TYPES else "unknown",
+                    "confidence": t.confidence,
+                    "severity": t.severity,
+                    "detection_layer": (
+                        t.detection_layer
+                        if t.detection_layer in ("regex", "heuristics", "semantic")
+                        else "unknown"
+                    ),
+                    "description": "[not retained]",
+                }
+                for t in threats
+            ],
             "processing_time_ms": round(processing_time, 2),
         })
 
