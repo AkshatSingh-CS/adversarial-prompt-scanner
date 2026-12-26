@@ -15,6 +15,7 @@ the rest of the application.
 
 from __future__ import annotations
 
+import math
 import time
 from threading import RLock
 from typing import Any
@@ -31,7 +32,7 @@ class MemoryCache:
         self,
         key: str,
         value: Any,
-        ttl: int = 300,
+        ttl: float = 300,
     ) -> None:
         """
         Store an item in the cache.
@@ -39,10 +40,19 @@ class MemoryCache:
         Args:
             key: Cache key.
             value: Cached value.
-            ttl: Time-to-live in seconds.
+            ttl: Finite time-to-live in seconds (nonpositive expires immediately).
+
+        Raises:
+            ValueError: if the TTL cannot produce a finite expiry.
         """
         with self._lock:
-            self._cache[key] = (value, time.monotonic() + ttl)
+            try:
+                expiry = time.monotonic() + ttl
+            except OverflowError as error:
+                raise ValueError("TTL must produce a finite expiry") from error
+            if not math.isfinite(expiry):
+                raise ValueError("TTL must produce a finite expiry")
+            self._cache[key] = (value, expiry)
 
     def get(self, key: str) -> Any | None:
         """

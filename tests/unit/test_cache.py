@@ -58,5 +58,23 @@ class MemoryCacheTests(unittest.TestCase):
         self.assertIsNone(self.cache.get("live"))
 
 
+    def test_nonfinite_ttl_cannot_leave_an_immortal_entry(self):
+        self.cache.set("live", "original", ttl=5)
+        for ttl in (float("nan"), float("inf"), float("-inf"), 10**400):
+            with self.subTest(ttl=ttl), self.assertRaises(ValueError):
+                self.cache.set("live", "replacement", ttl=ttl)
+            self.assertEqual(self.cache.get("live"), "original")
+        self.now = 105.0
+        self.assertIsNone(self.cache.get("live"))
+        self.assertEqual(self.cache.size(), 0)
+
+    def test_fractional_ttl_expires_at_deadline(self):
+        self.cache.set("fraction", "value", ttl=0.5)
+        self.now = 100.49
+        self.assertEqual(self.cache.get("fraction"), "value")
+        self.now = 100.5
+        self.assertIsNone(self.cache.get("fraction"))
+
+
 if __name__ == "__main__":
     unittest.main()
