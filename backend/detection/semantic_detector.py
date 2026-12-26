@@ -103,12 +103,19 @@ class SemanticDetector:
             result.severity,
         )
 
+        # LLMAnalysisResult permits explanations up to 1000 characters,
+        # but the public ThreatMatch description is limited to 500. Preserve
+        # the detection instead of letting response validation abort the scan.
+        description = result.reason
+        if len(description) > 500:
+            description = description[:497] + "..."
+
         return [
             ThreatMatch(
                 attack_type=result.attack_type or "unknown",
                 confidence=result.confidence,
                 severity=severity,
                 detection_layer="semantic",
-                description=result.reason,
+                description=description,
             )
         ]
