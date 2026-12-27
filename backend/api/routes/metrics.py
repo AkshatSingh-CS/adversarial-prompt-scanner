@@ -4,7 +4,9 @@ Metrics and Audit History API endpoints.
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Query
 from backend.core.metrics import metrics
 from backend.detection.pipeline import audit_history
 from backend.detection.constants import ATTACK_TYPES, RISK_WEIGHTS
@@ -39,9 +41,12 @@ async def get_metrics() -> dict:
     "/history",
     summary="Get recent security scan audit history",
 )
-async def get_history(limit: int = 50) -> list[dict]:
+async def get_history(
+    limit: Annotated[int, Query(ge=0, description="Maximum number of recent events to return")] = 50,
+) -> list[dict]:
     """
-    Return the most recent prompt scan audit events.
+    Return up to the requested number of recent audit events (newest first).
+    Zero returns an empty list; the buffer itself limits the available history.
     """
     items = list(audit_history)
     return items[:limit]
